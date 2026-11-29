@@ -27,8 +27,8 @@ static void enter_auto_red1_amber2(void) {
 
 static void enter_auto_green1_red2(void) {
     status = AUTO_GREEN1_RED2;
-    traffic_set(ROAD_1, LIGHT_GREEN);
     traffic_set(ROAD_2, LIGHT_RED);
+traffic_set(ROAD_1, LIGHT_GREEN);
     count_road1 = time_green;
     count_road2 = time_red;
     setTimer(TIMER_PHASE, time_green * 1000);

@@ -60,6 +60,8 @@ extern I2C_HandleTypeDef hi2c1;
 /* Private defines -----------------------------------------------------------*/
 #define BTN_USER_Pin GPIO_PIN_13
 #define BTN_USER_GPIO_Port GPIOC
+#define LED_LD2_Pin GPIO_PIN_5
+#define LED_LD2_GPIO_Port GPIOA
 #define TL2_B_Pin GPIO_PIN_10
 #define TL2_B_GPIO_Port GPIOB
 #define BTN_3_Pin GPIO_PIN_7

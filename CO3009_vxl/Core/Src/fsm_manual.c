@@ -43,6 +43,7 @@ void fsm_manual_run(void) {
             if (isButtonPressed(BTN_INC_SWITCH)) {
                 /* Mandatory amber transition prevents simultaneous green on both roads. */
                 status = MAN_RED1_AMBER2;
+                /* Road 2 must clear GREEN through AMBER before road 1 opens. */
                 traffic_set(ROAD_1, LIGHT_RED);
                 traffic_set(ROAD_2, LIGHT_AMBER);
                 setTimer(TIMER_PHASE, time_amber * 1000);

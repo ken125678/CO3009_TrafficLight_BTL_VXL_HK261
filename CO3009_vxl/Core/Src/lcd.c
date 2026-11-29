@@ -3,6 +3,7 @@
 #include "global.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define LCD_ADDRESS     (0x27 << 1)
 
@@ -40,10 +41,16 @@ static void lcd_send_byte(uint8_t value, uint8_t rs)
     lcd_write_nibble(value & 0x0F, rs);
 }
 
+/* Cache previous full 16-character lines to reduce I2C transfers. */
+static char lcd_previous[2][17] = {{0}};
+static uint8_t lcd_valid[2] = {0, 0};
+
 void lcd_clear(void)
 {
     lcd_send_byte(0x01, 0);
     HAL_Delay(2);
+    lcd_valid[0] = 0U;
+    lcd_valid[1] = 0U;
 }
 
 static void lcd_set_cursor(uint8_t row, uint8_t column)
@@ -58,23 +65,23 @@ static void lcd_set_cursor(uint8_t row, uint8_t column)
     lcd_send_byte(0x80 | address, 0);
 }
 
+
 static void lcd_write_line(uint8_t row, const char *text)
 {
-    lcd_set_cursor(row, 0);
+    if (row >= 2U || text == NULL) return;
+    char line[17];
+    uint8_t i = 0U;
+    for (; i < 16U && text[i] != '\0'; ++i) line[i] = text[i];
+    for (; i < 16U; ++i) line[i] = ' ';
+    line[16] = '\0';
 
-    uint8_t i = 0;
+    if (lcd_valid[row] && memcmp(line, lcd_previous[row], 16U) == 0)
+        return;
 
-    while (text[i] != '\0' && i < 16)
-    {
-        lcd_send_byte(text[i], 1);
-        i++;
-    }
-
-    while (i < 16)
-    {
-        lcd_send_byte(' ', 1);
-        i++;
-    }
+    lcd_set_cursor(row, 0U);
+    for (i = 0U; i < 16U; ++i) lcd_send_byte((uint8_t)line[i], 1U);
+    memcpy(lcd_previous[row], line, 17U);
+    lcd_valid[row] = 1U;
 }
 
 static void lcd_write_environment(void)

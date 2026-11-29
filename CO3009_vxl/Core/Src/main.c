@@ -22,7 +22,16 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "scheduler.h"
+#include "software_timer.h"
+#include "global.h"
+#include "button.h"
+#include "traffic_light.h"
+#include "dht20.h"
+#include "lcd.h"
+#include "fsm_automatic.h"
+#include "fsm_manual.h"
+#include "fsm_tuning.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -45,7 +54,8 @@ I2C_HandleTypeDef hi2c1;
 TIM_HandleTypeDef htim2;
 
 /* USER CODE BEGIN PV */
-
+volatile uint32_t integration_tick_10ms = 0U;
+volatile uint32_t integration_oneshot_count = 0U;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -59,7 +69,28 @@ static void MX_TIM2_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+/* All three FSM functions act only when status matches their mode. */
+static void fsm_run_all(void)
+{
+  fsm_automatic_run();
+  fsm_manual_run();
+  fsm_tuning_run();
+}
 
+/* LD2 on NUCLEO-F103RB: PA5, reserved for testing/tuning indicator. */
+static void startup_led_oneshot(void)
+{
+  ++integration_oneshot_count;
+  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_SET);
+}
+
+static void tuning_led_task(void)
+{
+  if (status == TUNE_RED || status == TUNE_GREEN || status == TUNE_AMBER)
+    HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_5); /* 250ms toggle => 2Hz blink */
+  else
+    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_RESET);
+}
 /* USER CODE END 0 */
 
 /**
@@ -93,7 +124,43 @@ int main(void)
   MX_I2C1_Init();
   MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
+/* Configure NUCLEO LD2 (PA5), keeping CubeMX generated GPIO unchanged. */
+  GPIO_InitTypeDef led_gpio = {0};
+  led_gpio.Pin = GPIO_PIN_5;
+  led_gpio.Mode = GPIO_MODE_OUTPUT_PP;
+  led_gpio.Pull = GPIO_NOPULL;
+  led_gpio.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(GPIOA, &led_gpio);
+  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_RESET);
 
+  SCH_Init();
+  global_init();
+  button_init();
+  traffic_init();
+  /* Fail-safe traffic state before the FSM starts. */
+  traffic_set(ROAD_1, LIGHT_RED);
+  traffic_set(ROAD_2, LIGHT_RED);
+  dht20_init();
+  lcd_init();
+
+  uint32_t registered[7];
+  registered[0] = SCH_Add_Task(timerRun,              0U,   1U);
+  registered[1] = SCH_Add_Task(button_reading,        1U,   1U);
+  registered[2] = SCH_Add_Task(fsm_run_all,           2U,   2U);
+  registered[3] = SCH_Add_Task(lcd_update_task,       5U,  25U);
+  /* DHT20 uses a 100ms service interval and a 1s sampling period. */
+  registered[4] = SCH_Add_Task(dht20_read_task,      10U,  10U);
+  registered[5] = SCH_Add_Task(startup_led_oneshot, 200U,   0U);
+  registered[6] = SCH_Add_Task(tuning_led_task,      25U,  25U);
+
+  for (unsigned i = 0U; i < 7U; ++i)
+  {
+    if (registered[i] == NO_TASK_ID) Error_Handler();
+  }
+
+  /* Dispatch the initial delay=0 timerRun before enabling TIM2. */
+  SCH_Dispatch_Tasks();
+  if (HAL_TIM_Base_Start_IT(&htim2) != HAL_OK) Error_Handler();
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -103,10 +170,10 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-  }
+SCH_Dispatch_Tasks();
   /* USER CODE END 3 */
 }
-
+}
 /**
   * @brief System Clock Configuration
   * @retval None
@@ -232,8 +299,11 @@ static void MX_GPIO_Init(void)
 
   /* GPIO Ports Clock Enable */
   __HAL_RCC_GPIOC_CLK_ENABLE();
-  __HAL_RCC_GPIOB_CLK_ENABLE();
   __HAL_RCC_GPIOA_CLK_ENABLE();
+  __HAL_RCC_GPIOB_CLK_ENABLE();
+
+  /*Configure GPIO pin Output Level */
+  HAL_GPIO_WritePin(LED_LD2_GPIO_Port, LED_LD2_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(GPIOB, TL2_B_Pin|TL1_A_Pin|TL2_A_Pin|TL1_B_Pin, GPIO_PIN_RESET);
@@ -243,6 +313,13 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(BTN_USER_GPIO_Port, &GPIO_InitStruct);
+
+  /*Configure GPIO pin : LED_LD2_Pin */
+  GPIO_InitStruct.Pin = LED_LD2_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(LED_LD2_GPIO_Port, &GPIO_InitStruct);
 
   /*Configure GPIO pins : TL2_B_Pin TL1_A_Pin TL2_A_Pin TL1_B_Pin */
   GPIO_InitStruct.Pin = TL2_B_Pin|TL1_A_Pin|TL2_A_Pin|TL1_B_Pin;
@@ -272,7 +349,14 @@ static void MX_GPIO_Init(void)
 }
 
 /* USER CODE BEGIN 4 */
-
+void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
+{
+  if (htim->Instance == TIM2)
+  {
+    ++integration_tick_10ms;
+    SCH_Update();
+  }
+}
 /* USER CODE END 4 */
 
 /**
