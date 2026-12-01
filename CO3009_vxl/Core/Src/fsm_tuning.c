@@ -4,12 +4,73 @@
 #include "button.h"
 #include "traffic_light.h"
 
-/* While tuning, both roads must remain RED. The on-board status LED is
- * blinked from main.c, never the traffic signals. */
-static void show_tuning_safe(void)
+/* Both modules visibly identify the duration being edited. */
+static void show_tuning_colour(void)
 {
-    traffic_set(ROAD_1, LIGHT_RED);
-    traffic_set(ROAD_2, LIGHT_RED);
+    LightColor_t colour;
+
+    switch (status)
+    {
+        case TUNE_RED:
+            colour = LIGHT_RED;
+            break;
+        case TUNE_GREEN:
+            colour = LIGHT_GREEN;
+            break;
+        case TUNE_AMBER:
+            colour = LIGHT_AMBER;
+            break;
+        default:
+            return;
+    }
+
+    traffic_set(ROAD_1, colour);
+    traffic_set(ROAD_2, colour);
+}
+
+/* Keep the physically required relationship RED = GREEN + AMBER true while
+ * editing.  RED edits adjust GREEN; GREEN/AMBER edits adjust RED. */
+static void adjust_tuning_duration(int direction)
+{
+    if (status == TUNE_RED)
+    {
+        if (direction > 0 && temp_red < 99)
+        {
+            ++temp_red;
+            ++temp_green;
+        }
+        else if (direction < 0 && temp_green > 1)
+        {
+            --temp_red;
+            --temp_green;
+        }
+    }
+    else if (status == TUNE_GREEN)
+    {
+        if (direction > 0 && temp_red < 99)
+        {
+            ++temp_green;
+            ++temp_red;
+        }
+        else if (direction < 0 && temp_green > 1)
+        {
+            --temp_green;
+            --temp_red;
+        }
+    }
+    else if (status == TUNE_AMBER)
+    {
+        if (direction > 0 && temp_red < 99)
+        {
+            ++temp_amber;
+            ++temp_red;
+        }
+        else if (direction < 0 && temp_amber > 1)
+        {
+            --temp_amber;
+            --temp_red;
+        }
+    }
 }
 
 static void enter_auto_from_tuning(void)
@@ -49,17 +110,10 @@ static void validate_and_commit_durations(void)
 
 void fsm_tuning_run(void)
 {
-    int *target = 0;
-    switch (status)
-    {
-        case TUNE_RED: target = &temp_red; break;
-        case TUNE_GREEN: target = &temp_green; break;
-        case TUNE_AMBER: target = &temp_amber; break;
-        default: return;
-    }
+    if (status != TUNE_RED && status != TUNE_GREEN && status != TUNE_AMBER)
+        return;
 
-    /* Defense in depth: never display green/amber traffic signals in tuning. */
-    show_tuning_safe();
+    show_tuning_colour();
 
     if (timer_flag[TIMER_BLINK])
     {
@@ -82,7 +136,7 @@ void fsm_tuning_run(void)
             enter_auto_from_tuning();
             return;
         }
-        show_tuning_safe();
+        show_tuning_colour();
         clearAllButtonFlags();
         return;
     }
@@ -96,10 +150,10 @@ void fsm_tuning_run(void)
     }
     if (isButtonPressed(BTN_INC_SWITCH) || isButtonLongPressed(BTN_INC_SWITCH))
     {
-        if (*target < 99) ++(*target);
+        adjust_tuning_duration(1);
     }
     if (isButtonPressed(BTN_DEC) || isButtonLongPressed(BTN_DEC))
     {
-        if (*target > 1) --(*target);
+        adjust_tuning_duration(-1);
     }
 }

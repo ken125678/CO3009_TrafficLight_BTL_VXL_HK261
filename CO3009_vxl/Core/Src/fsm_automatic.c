@@ -19,7 +19,7 @@ static void enter_auto_red1_amber2(void) {
     status = AUTO_RED1_AMBER2;
     traffic_set(ROAD_1, LIGHT_RED);
     traffic_set(ROAD_2, LIGHT_AMBER);
-    count_road1 = time_amber;
+    count_road1 = time_red;
     count_road2 = time_amber;
     setTimer(TIMER_PHASE, time_amber * 1000);
     setTimer(TIMER_1SEC, 1000);
@@ -40,7 +40,7 @@ static void enter_auto_amber1_red2(void) {
     traffic_set(ROAD_1, LIGHT_AMBER);
     traffic_set(ROAD_2, LIGHT_RED);
     count_road1 = time_amber;
-    count_road2 = time_amber;
+    count_road2 = time_red;
     setTimer(TIMER_PHASE, time_amber * 1000);
     setTimer(TIMER_1SEC, 1000);
 }

@@ -56,6 +56,7 @@ TIM_HandleTypeDef htim2;
 /* USER CODE BEGIN PV */
 volatile uint32_t integration_tick_10ms = 0U;
 volatile uint32_t integration_oneshot_count = 0U;
+static volatile uint8_t startup_done = 0U;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -77,19 +78,22 @@ static void fsm_run_all(void)
   fsm_tuning_run();
 }
 
-/* LD2 on NUCLEO-F103RB: PA5, reserved for testing/tuning indicator. */
+/* LD2 on NUCLEO-F103RB: PA5, startup one-shot and tuning indicator. */
 static void startup_led_oneshot(void)
 {
   ++integration_oneshot_count;
-  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_SET);
+  HAL_GPIO_WritePin(LED_LD2_GPIO_Port, LED_LD2_Pin, GPIO_PIN_RESET);
+  startup_done = 1U;
 }
 
 static void tuning_led_task(void)
 {
+  if (startup_done == 0U)
+    return;
   if (status == TUNE_RED || status == TUNE_GREEN || status == TUNE_AMBER)
-    HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_5); /* 250ms toggle => 2Hz blink */
+    HAL_GPIO_TogglePin(LED_LD2_GPIO_Port, LED_LD2_Pin); /* 250ms toggle => 2Hz blink */
   else
-    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(LED_LD2_GPIO_Port, LED_LD2_Pin, GPIO_PIN_RESET);
 }
 /* USER CODE END 0 */
 
@@ -124,14 +128,7 @@ int main(void)
   MX_I2C1_Init();
   MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
-/* Configure NUCLEO LD2 (PA5), keeping CubeMX generated GPIO unchanged. */
-  GPIO_InitTypeDef led_gpio = {0};
-  led_gpio.Pin = GPIO_PIN_5;
-  led_gpio.Mode = GPIO_MODE_OUTPUT_PP;
-  led_gpio.Pull = GPIO_NOPULL;
-  led_gpio.Speed = GPIO_SPEED_FREQ_LOW;
-  HAL_GPIO_Init(GPIOA, &led_gpio);
-  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_RESET);
+
 
   SCH_Init();
   global_init();
@@ -147,7 +144,7 @@ int main(void)
   registered[0] = SCH_Add_Task(timerRun,              0U,   1U);
   registered[1] = SCH_Add_Task(button_reading,        1U,   1U);
   registered[2] = SCH_Add_Task(fsm_run_all,           2U,   2U);
-  registered[3] = SCH_Add_Task(lcd_update_task,       5U,  25U);
+  registered[3] = SCH_Add_Task(lcd_update_task,       5U,  10U);
   /* DHT20 uses a 100ms service interval and a 1s sampling period. */
   registered[4] = SCH_Add_Task(dht20_read_task,      10U,  10U);
   registered[5] = SCH_Add_Task(startup_led_oneshot, 200U,   0U);
@@ -160,6 +157,7 @@ int main(void)
 
   /* Dispatch the initial delay=0 timerRun before enabling TIM2. */
   SCH_Dispatch_Tasks();
+  HAL_GPIO_WritePin(LED_LD2_GPIO_Port, LED_LD2_Pin, GPIO_PIN_SET);
   if (HAL_TIM_Base_Start_IT(&htim2) != HAL_OK) Error_Handler();
   /* USER CODE END 2 */
 

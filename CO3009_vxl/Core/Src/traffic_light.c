@@ -1,10 +1,14 @@
 #include "traffic_light.h"
 #include "main.h"
 
-#define SIGNAL_RED    0b00
-#define SIGNAL_AMBER  0b01
+/* Calibrated ACLAB-SCH07 truth table (bit 1 = signal A, bit 0 = signal B).
+ * The 10 combination lights RED and GREEN together, so it must never be
+ * emitted by the controller.  The module has no dark state; use RED as the
+ * safe fallback for LIGHT_OFF. */
 #define SIGNAL_GREEN  0b10
-#define SIGNAL_OFF    0b11
+#define SIGNAL_AMBER  0b01
+#define SIGNAL_RED    0b11
+#define SIGNAL_OFF    0b00
 
 typedef struct {
     GPIO_TypeDef *port_a;

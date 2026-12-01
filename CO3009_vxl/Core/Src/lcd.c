@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define LCD_ADDRESS     (0x27 << 1)
+#define LCD_ADDRESS     (0x21 << 1)
 
 #define LCD_RS          0x01
 #define LCD_RW          0x02
@@ -108,36 +108,58 @@ void lcd_update_task(void)
     switch (status)
     {
         case AUTO_RED1_GREEN2:
-        case AUTO_RED1_AMBER2:
-        case AUTO_GREEN1_RED2:
-        case AUTO_AMBER1_RED2:
-
             snprintf(line, sizeof(line),
-                     "AUTO R1:%02d R2:%02d",
+                     "AUTO R:%02d G:%02d",
                      count_road1,
                      count_road2);
+            lcd_write_line(0, line);
+            lcd_write_environment();
+            break;
 
+        case AUTO_RED1_AMBER2:
+            snprintf(line, sizeof(line),
+                     "AUTO R:%02d A:%02d",
+                     count_road1,
+                     count_road2);
+            lcd_write_line(0, line);
+            lcd_write_environment();
+            break;
+
+        case AUTO_GREEN1_RED2:
+            snprintf(line, sizeof(line),
+                     "AUTO G:%02d R:%02d",
+                     count_road1,
+                     count_road2);
+            lcd_write_line(0, line);
+            lcd_write_environment();
+            break;
+
+        case AUTO_AMBER1_RED2:
+            snprintf(line, sizeof(line),
+                     "AUTO A:%02d R:%02d",
+                     count_road1,
+                     count_road2);
             lcd_write_line(0, line);
             lcd_write_environment();
             break;
 
         case MAN_RED1_GREEN2:
-            lcd_write_line(0, "MAN R1:R R2:G");
+            lcd_write_line(0, "MAN R G");
             lcd_write_environment();
             break;
 
         case MAN_RED1_AMBER2:
-            lcd_write_line(0, "MAN R1:R R2:A");
+            lcd_write_line(0, "MAN R A");
             lcd_write_environment();
             break;
 
         case MAN_GREEN1_RED2:
-            lcd_write_line(0, "MAN R1:G R2:R");
+            lcd_write_line(0, "MAN G R");
             lcd_write_environment();
             break;
 
         case MAN_AMBER1_RED2:
-            lcd_write_line(0, "MAN R1:A R2:R");
+            lcd_write_line(0, "MAN A R");
             lcd_write_environment();
             break;
 
